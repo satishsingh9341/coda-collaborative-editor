@@ -1,6 +1,7 @@
 const router = require('express').Router();
 const { store } = require('../store');
 const { authenticate } = require('../middleware/auth');
+const handleLobby = require('../lobby');
 
 router.use(authenticate);
 
@@ -15,17 +16,57 @@ router.get('/', async (req, res) => {
 
 router.post('/', async (req, res) => {
   try {
-    const { name, language = 'javascript', isPublic = false } = req.body;
+    const { name, language = 'javascript', teamId, passcode, isPublic = false } = req.body;
     if (!name?.trim()) return res.status(400).json({ error: 'Room name is required' });
+    if (passcode && !/^\d{4}$/.test(String(passcode).trim())) {
+      return res.status(400).json({ error: 'Passcode must be a 4-digit number' });
+    }
     const room = await store.rooms.create({
       name,
       language,
+      teamId: teamId ? String(teamId).trim() : undefined,
+      passcode: passcode ? String(passcode).trim() : undefined,
       isPublic,
       createdBy: req.user.id,
       creatorInfo: { username: req.user.username, color: req.user.color },
     });
     res.status(201).json(room);
-  } catch {
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(400).json({ error: 'Team ID is already taken' });
+    }
+    res.status(500).json({ error: 'Server error' });
+  }
+});
+
+// Join a room by Team ID + 4-digit passcode and save user in DB for future auto-open
+router.post('/join', async (req, res) => {
+  try {
+    const teamId = String(req.body?.teamId || '').trim();
+    const passcode = String(req.body?.passcode || '').trim();
+    if (!teamId || !passcode) {
+      return res.status(400).json({ error: 'Team ID and 4-digit passcode are required' });
+    }
+    if (!/^\d{4}$/.test(passcode)) {
+      return res.status(400).json({ error: 'Passcode must be 4 digits' });
+    }
+
+    const room = (await store.rooms.findByTeamId(teamId)) || (await store.rooms.findById(teamId));
+    if (!room || String(room.passcode) !== passcode) {
+      return res.status(403).json({ error: 'Invalid Team ID or 4-digit passcode' });
+    }
+
+    await store.rooms.addMember(room._id, req.user.id);
+    const updatedUser = await store.users.setLastRoom(req.user.id, room._id);
+
+    if (!handleLobby.approvedUsers.has(room._id)) {
+      handleLobby.approvedUsers.set(room._id, new Set());
+    }
+    handleLobby.approvedUsers.get(room._id).add(String(req.user.id));
+
+    res.json({ room, user: updatedUser });
+  } catch (err) {
+    console.error('[rooms/join] error:', err);
     res.status(500).json({ error: 'Server error' });
   }
 });

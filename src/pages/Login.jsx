@@ -16,8 +16,8 @@ export default function Login() {
     setError('');
     setLoading(true);
     try {
-      await login(form.email, form.password);
-      navigate('/');
+      const data = await login(form.email, form.password);
+      navigate(data?.user?.lastRoomId ? `/room/${data.user.lastRoomId}` : '/');
     } catch (err) {
       setError(err.response?.data?.error || 'Login failed. Check your credentials.');
     } finally {
@@ -29,8 +29,8 @@ export default function Login() {
     setError('');
     setLoading(true);
     try {
-      await login(email, 'password123');
-      navigate('/');
+      const data = await login(email, 'password123');
+      navigate(data?.user?.lastRoomId ? `/room/${data.user.lastRoomId}` : '/');
     } catch (err) {
       setError(err.response?.data?.error || 'Demo login failed. Make sure server is running.');
     } finally {

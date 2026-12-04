@@ -18,6 +18,8 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: () => COLORS[Math.floor(Math.random() * COLORS.length)],
   },
+  lastRoomId: { type: String, default: null },
+  joinedRooms: [{ type: String }],
   createdAt: { type: Date, default: Date.now },
 });
 

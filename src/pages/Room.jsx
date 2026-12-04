@@ -730,7 +730,14 @@ export default function Room() {
         />
       ) : (
         <>
-          <TitleBar menus={menus} peers={peers} user={user} roomName={room?.name} />
+          <TitleBar
+            menus={menus}
+            peers={peers}
+            user={user}
+            roomName={room?.name}
+            teamId={room?.teamId}
+            passcode={room?.passcode}
+          />
 
           <div className="vsc-body">
             <ActivityBar

@@ -32,6 +32,7 @@ async function handleLobby(ws, req) {
   }
 
   let creatorId;
+  let isSavedMember = false;
   try {
     const room = await store.rooms.findById(roomId);
     if (!room) {
@@ -40,6 +41,7 @@ async function handleLobby(ws, req) {
       return;
     }
     creatorId = String(room.createdBy?._id || room.createdBy || '');
+    isSavedMember = (room.members || []).some((m) => String(m?._id || m) === userId);
   } catch (err) {
     console.error('[lobby] store error:', err);
     ws.close(4000, 'Server error');
@@ -83,7 +85,8 @@ async function handleLobby(ws, req) {
 
   } else {
     // ── Guest path ─────────────────────────────────────────────────────────
-    if (approved.has(userId)) {
+    if (approved.has(userId) || isSavedMember) {
+      approved.add(userId);
       ws.send(JSON.stringify({ type: 'approved' }));
       ws.close();
       return;

@@ -23,14 +23,17 @@ const AGO = (date) => {
 };
 
 export default function Dashboard() {
-  const { user, logout } = useAuth();
+  const { user, logout, updateUser } = useAuth();
   const navigate = useNavigate();
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState({ name: '', language: 'javascript' });
+  const [form, setForm] = useState({ name: '', language: 'javascript', teamId: '', passcode: '' });
   const [showForm, setShowForm] = useState(false);
-  const [joinId, setJoinId] = useState('');
+  const [teamId, setTeamId] = useState('');
+  const [passcode, setPasscode] = useState('');
+  const [joining, setJoining] = useState(false);
+  const [joinError, setJoinError] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
@@ -51,6 +54,25 @@ export default function Dashboard() {
     } catch (err) {
       setError(err.response?.data?.error || 'Failed to create room');
       setCreating(false);
+    }
+  };
+
+  const joinByTeam = async (e) => {
+    e?.preventDefault();
+    if (!teamId.trim() || !passcode.trim()) return;
+    setJoining(true);
+    setJoinError('');
+    try {
+      const { data } = await api.post('/rooms/join', {
+        teamId: teamId.trim(),
+        passcode: passcode.trim(),
+      });
+      if (data.user) updateUser(data.user);
+      navigate(`/room/${data.room._id}`);
+    } catch (err) {
+      setJoinError(err.response?.data?.error || 'Invalid Team ID or 4-digit passcode');
+    } finally {
+      setJoining(false);
     }
   };
 
@@ -85,25 +107,40 @@ export default function Dashboard() {
         <header className="dash-header">
           <div>
             <h1>My Rooms</h1>
-            <p>Select a room to start collaborating, or create a new one.</p>
+            <p>Enter a Team ID &amp; 4-digit Passcode to join, or create a new room.</p>
           </div>
           <div className="dash-header-actions">
-            <div className="join-row">
-              <input
-                value={joinId}
-                onChange={(e) => setJoinId(e.target.value)}
-                placeholder="Paste room ID to join…"
-                className="join-input"
-                onKeyDown={(e) => e.key === 'Enter' && joinId.trim() && navigate(`/room/${joinId.trim()}`)}
-              />
-              <button
-                className="btn-secondary"
-                disabled={!joinId.trim()}
-                onClick={() => navigate(`/room/${joinId.trim()}`)}
-              >
-                Join
-              </button>
-            </div>
+            <form className="join-team-box" onSubmit={joinByTeam}>
+              <div className="join-row">
+                <input
+                  value={teamId}
+                  onChange={(e) => setTeamId(e.target.value)}
+                  placeholder="Team ID (e.g. 123456)"
+                  className="join-input team-id-input"
+                  aria-label="Team ID"
+                />
+                <input
+                  value={passcode}
+                  onChange={(e) => setPasscode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  placeholder="4-digit Passcode"
+                  className="join-input passcode-input"
+                  maxLength={4}
+                  inputMode="numeric"
+                  aria-label="4-digit Passcode"
+                />
+                <button
+                  type="submit"
+                  className="btn-secondary"
+                  disabled={joining || !teamId.trim() || passcode.trim().length !== 4}
+                >
+                  {joining ? 'Joining…' : 'Join Team'}
+                </button>
+              </div>
+              <div className="join-hint">
+                Demo Team ID: <code>123456</code> · Passcode: <code>4564</code>
+              </div>
+              {joinError && <div className="form-error join-error">{joinError}</div>}
+            </form>
             <button className="btn-primary" onClick={() => setShowForm(true)}>
               + New Room
             </button>
@@ -134,6 +171,24 @@ export default function Dashboard() {
                     {LANGUAGES.map((l) => <option key={l} value={l}>{l}</option>)}
                   </select>
                 </div>
+                <div className="field">
+                  <label>Team ID (Optional — auto-generated if blank)</label>
+                  <input
+                    value={form.teamId}
+                    onChange={(e) => setForm((f) => ({ ...f, teamId: e.target.value }))}
+                    placeholder="e.g. 123456"
+                  />
+                </div>
+                <div className="field">
+                  <label>4-Digit Passcode (Optional — auto-generated if blank)</label>
+                  <input
+                    value={form.passcode}
+                    onChange={(e) => setForm((f) => ({ ...f, passcode: e.target.value.replace(/\D/g, '').slice(0, 4) }))}
+                    placeholder="e.g. 4564"
+                    maxLength={4}
+                    inputMode="numeric"
+                  />
+                </div>
                 {error && <div className="form-error">{error}</div>}
                 <div className="modal-actions">
                   <button type="button" className="btn-ghost" onClick={() => setShowForm(false)}>
@@ -153,7 +208,7 @@ export default function Dashboard() {
         ) : rooms.length === 0 ? (
           <div className="dash-empty">
             <svg viewBox="0 0 24 24" width="48" height="48" fill="currentColor" opacity=".2"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-7 3c1.93 0 3.5 1.57 3.5 3.5S13.93 13 12 13s-3.5-1.57-3.5-3.5S10.07 6 12 6zm7 13H5v-.23c0-.62.28-1.2.76-1.58C7.47 15.82 9.64 15 12 15s4.53.82 6.24 2.19c.48.38.76.97.76 1.58V19z"/></svg>
-            <p>No rooms yet. Create your first room to start collaborating.</p>
+            <p>No rooms yet. Join with Team ID &amp; Passcode or create a new room.</p>
             <button className="btn-primary" onClick={() => setShowForm(true)}>Create Room</button>
           </div>
         ) : (
@@ -179,7 +234,10 @@ export default function Dashboard() {
                   <span>{room.language}</span>
                   <span>{AGO(room.createdAt)}</span>
                 </div>
-                <div className="room-card-id">{room._id}</div>
+                <div className="room-card-creds">
+                  <span>Team ID: <strong>{room.teamId || room._id}</strong></span>
+                  {room.passcode && <span>Passcode: <strong>{room.passcode}</strong></span>}
+                </div>
               </div>
             ))}
           </div>

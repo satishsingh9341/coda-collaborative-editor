@@ -26,7 +26,7 @@ function Dropdown({ items, onClose }) {
   );
 }
 
-export default function TitleBar({ menus, peers, user, roomName }) {
+export default function TitleBar({ menus, peers, user, roomName, teamId, passcode }) {
   const [openIdx, setOpenIdx] = useState(null);
   const barRef = useRef(null);
 
@@ -69,8 +69,13 @@ export default function TitleBar({ menus, peers, user, roomName }) {
         ))}
       </nav>
 
-      {/* Right — room name + peer avatars */}
+      {/* Right — team credentials + room name + peer avatars */}
       <div className="title-bar-right">
+        {teamId && (
+          <span className="title-team-badge" title="Share Team ID and Passcode to join">
+            Team: <strong>{teamId}</strong>{passcode ? ` · Pass: ${passcode}` : ''}
+          </span>
+        )}
         {roomName && <span className="title-room-name">{roomName}</span>}
 
         <div className="title-avatars">

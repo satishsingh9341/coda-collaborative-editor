@@ -2055,3 +2055,44 @@ button.status-item:hover { background: var(--s3); color: var(--fg); }
   border: 1px solid rgba(34, 211, 238, 0.28);
   white-space: pre-wrap;
 }
+
+/* ─── Team ID & Passcode join / display ──────────────────────────────────────── */
+.join-team-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+}
+.team-id-input { width: 155px; }
+.passcode-input { width: 125px; }
+.join-hint {
+  font-size: 0.7rem;
+  color: var(--fg2);
+}
+.join-hint code {
+  color: #c4b5fd;
+  background: var(--s3);
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+.join-error { padding: 0.25rem 0.5rem; font-size: 0.72rem; }
+.room-card-creds {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.45rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--b1);
+  font-size: 0.72rem;
+  color: var(--fg2);
+}
+.room-card-creds strong { color: #c4b5fd; font-family: 'JetBrains Mono', monospace; }
+.title-team-badge {
+  font-size: 0.7rem;
+  color: var(--fg2);
+  background: var(--s3);
+  border: 1px solid var(--b2);
+  border-radius: 4px;
+  padding: 2px 7px;
+  margin-right: 0.45rem;
+}
+.title-team-badge strong { color: #c4b5fd; }

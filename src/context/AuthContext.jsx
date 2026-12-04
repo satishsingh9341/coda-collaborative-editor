@@ -30,6 +30,12 @@ export function AuthProvider({ children }) {
     return data;
   };
 
+  const updateUser = (userData) => {
+    if (!userData) return;
+    localStorage.setItem('coda-user', JSON.stringify(userData));
+    setUser(userData);
+  };
+
   const logout = () => {
     localStorage.removeItem('coda-token');
     localStorage.removeItem('coda-user');
@@ -37,7 +43,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, register, logout }}>
+    <AuthContext.Provider value={{ user, login, register, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );
