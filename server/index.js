@@ -124,7 +124,9 @@ wss.on('connection', (conn, req) => {
 const PORT = process.env.PORT || 3001;
 
 mongoose
-  .connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/coda')
+  .connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/coda', {
+    serverSelectionTimeoutMS: 2000,
+  })
   .then(() => {
     setMongoConnected(true);
     console.log('[server] MongoDB connected — using persistent storage');
