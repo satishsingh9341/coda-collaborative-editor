@@ -117,7 +117,7 @@ export default function Sidebar({
   panel, room, peers, language,
   onLanguageChange, running, onRun,
   yChat, user, yComments, onJumpToLine,
-  filesMap, activeFile,
+  filesMap, activeFile, getActiveCode,
   onFileClick, onNewFile, onRenameFile, onDeleteFile, onOpenFolder,
 }) {
   const titles = {
@@ -145,7 +145,14 @@ export default function Sidebar({
       )}
       {panel === 'users' && <UsersPanel peers={peers} />}
       {panel === 'chat' && yChat && (
-        <ChatPanel yChat={yChat} userName={user?.username} userColor={user?.color} />
+        <ChatPanel
+          yChat={yChat}
+          userName={user?.username}
+          userColor={user?.color}
+          getActiveCode={getActiveCode}
+          language={language}
+          activeFile={activeFile}
+        />
       )}
       {panel === 'comments' && (
         <CommentsPanel yComments={yComments} currentUser={user} onJumpToLine={onJumpToLine} />

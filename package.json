@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
-    "dev": "concurrently -n CLIENT,SERVER -c cyan,green \"vite\" \"node --watch server/index.js\"",
+    "dev": "concurrently -n CLIENT,SERVER -c cyan,green \"vite\" \"node --watch-path=server server/index.js\"",
     "build": "vite build",
     "preview": "vite preview"
   },

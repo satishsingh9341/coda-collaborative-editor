@@ -12,6 +12,8 @@ process.on('uncaughtException', (err) => {
 });
 
 const http = require('http');
+const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const WebSocket = require('ws');
 const cors = require('cors');
@@ -29,7 +31,20 @@ app.use(express.json());
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/rooms', require('./routes/rooms'));
 app.use('/api/execute', require('./routes/execute'));
+app.use('/api/ai', require('./routes/ai'));
 app.get('/api/health', (_, res) => res.json({ status: 'ok' }));
+
+// Serve built frontend in production (when dist/ exists)
+const distDir = path.join(__dirname, '..', 'dist');
+if (process.env.NODE_ENV === 'production' && fs.existsSync(distDir)) {
+  app.use(express.static(distDir));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/ws') || req.path.startsWith('/lobby') || req.path.startsWith('/terminal')) {
+      return next();
+    }
+    res.sendFile(path.join(distDir, 'index.html'));
+  });
+}
 
 const server = http.createServer(app);
 const wss = new WebSocket.Server({ noServer: true });

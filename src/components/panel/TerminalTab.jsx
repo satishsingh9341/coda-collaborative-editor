@@ -57,9 +57,10 @@ export default function TerminalTab({ active, instanceId }) {
     termRef.current = term;
     fitRef.current  = fitAddon;
 
-    const token = localStorage.getItem('coda-token');
+    const token  = localStorage.getItem('coda-token');
     const proto  = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws     = new WebSocket(`${proto}://${location.host}/terminal?token=${token}`);
+    const wsBase = import.meta.env.VITE_WS_URL || `${proto}://${location.host}`;
+    const ws     = new WebSocket(`${wsBase}/terminal?token=${token}`);
     wsRef.current = ws;
 
     ws.onopen = () => {

@@ -25,10 +25,24 @@ export default function Login() {
     }
   };
 
+  const handleDemoLogin = async (email) => {
+    setError('');
+    setLoading(true);
+    try {
+      await login(email, 'password123');
+      navigate('/');
+    } catch (err) {
+      setError(err.response?.data?.error || 'Demo login failed. Make sure server is running.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="auth-page">
       <div className="auth-card">
         <div className="auth-logo">coda</div>
+        <p className="auth-subtitle">Real-Time Collaborative Code Editor</p>
         <h1 className="auth-title">Sign in</h1>
         <form onSubmit={handleSubmit} className="auth-form">
           <div className="field">
@@ -59,6 +73,29 @@ export default function Login() {
             {loading ? 'Signing in…' : 'Sign in'}
           </button>
         </form>
+
+        <div className="demo-login-box">
+          <span className="demo-login-label">Quick Demo Login (Presentation)</span>
+          <div className="demo-login-actions">
+            <button
+              type="button"
+              className="btn-secondary demo-btn"
+              disabled={loading}
+              onClick={() => handleDemoLogin('student1@coda.dev')}
+            >
+              Demo Host
+            </button>
+            <button
+              type="button"
+              className="btn-secondary demo-btn"
+              disabled={loading}
+              onClick={() => handleDemoLogin('student2@coda.dev')}
+            >
+              Demo Guest
+            </button>
+          </div>
+        </div>
+
         <p className="auth-footer">
           No account? <Link to="/register">Create one</Link>
         </p>

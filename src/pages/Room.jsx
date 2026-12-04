@@ -16,6 +16,7 @@ import CommentPopover from '../components/CommentPopover';
 import FileNameModal from '../components/FileNameModal';
 import LobbyOverlay from '../components/LobbyOverlay';
 import JoinRequestToast from '../components/JoinRequestToast';
+import NotesPanel from '../components/NotesPanel';
 import { getLang, getExt, ensureExt } from '../utils/fileTypes';
 
 const LANGUAGES = [
@@ -73,6 +74,12 @@ export default function Room() {
   const [wordWrap, setWordWrap]       = useState(false);
   const [commentLine, setCommentLine] = useState(null);
   const [commentCount, setCommentCount] = useState(0);
+  const [notesOpen, setNotesOpen]       = useState(true);
+  const [dirty, setDirty]               = useState(false);
+  const [justSaved, setJustSaved]       = useState(false);
+  const [remoteConflict, setRemoteConflict] = useState(false);
+  const [syncNotice, setSyncNotice]     = useState('');
+  const [lineActivity, setLineActivity] = useState([]);
 
   // Modal state
   const [modal, setModal] = useState(null);
@@ -81,8 +88,13 @@ export default function Room() {
   const editDebounceRef = useRef(null);
   const editDeltaRef    = useRef({ added: 0, removed: 0 });
 
-  const editorRef  = useRef(null);
-  const monacoRef  = useRef(null);
+  const editorRef        = useRef(null);
+  const monacoRef        = useRef(null);
+  const editorActionsRef = useRef(null);
+
+  const handleRegisterActions = useCallback((actions) => {
+    editorActionsRef.current = actions;
+  }, []);
 
   const handleEditorReady = useCallback((editor, monaco) => {
     editorRef.current = editor;
@@ -115,21 +127,29 @@ export default function Room() {
     if (!token) { navigate('/login'); return; }
 
     const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+    const wsBase = import.meta.env.VITE_WS_URL || `${proto}://${location.host}`;
     const ws    = new WebSocket(
-      `${proto}://${location.host}/lobby/${roomId}?token=${encodeURIComponent(token)}`
+      `${wsBase}/lobby/${roomId}?token=${encodeURIComponent(token)}`
     );
     lobbyWsRef.current = ws;
 
+    let resolved = false;
     ws.onmessage = (e) => {
       try {
         const msg = JSON.parse(e.data);
         if (msg.type === 'approved') {
+          resolved = true;
           setLobbyStatus('approved');
           if (msg.pendingList?.length) setPendingRequests(msg.pendingList);
         } else if (msg.type === 'waiting') {
+          resolved = true;
           setLobbyStatus('waiting');
         } else if (msg.type === 'rejected') {
+          resolved = true;
           setLobbyStatus('rejected');
+        } else if (msg.type === 'error') {
+          resolved = true;
+          setLobbyStatus('not_found');
         } else if (msg.type === 'join_request') {
           setPendingRequests((p) => [...p, { userId: msg.userId, username: msg.username }]);
         } else if (msg.type === 'request_cancelled') {
@@ -139,7 +159,10 @@ export default function Room() {
     };
 
     ws.onerror   = () => setLobbyStatus('approved'); // graceful degrade if lobby unreachable
-    ws.onclose   = (e) => { if (e.code === 4001) navigate('/login'); };
+    ws.onclose   = (e) => {
+      if (e.code === 4001) navigate('/login');
+      else if (!resolved) setLobbyStatus('not_found');
+    };
 
     return () => {
       lobbyWsRef.current = null;
@@ -156,13 +179,15 @@ export default function Room() {
 
     const ydoc     = new Y.Doc();
     const proto    = location.protocol === 'https:' ? 'wss' : 'ws';
-    const provider = new WebsocketProvider(`${proto}://${location.host}/ws`, roomId, ydoc, {
+    const wsBase   = import.meta.env.VITE_WS_URL || `${proto}://${location.host}`;
+    const provider = new WebsocketProvider(`${wsBase}/ws`, roomId, ydoc, {
       params: { token },
     });
 
     const yChat       = ydoc.getArray('chat');
     const yMeta       = ydoc.getMap('meta');
     const yComments   = ydoc.getArray('comments');
+    const yNotes      = ydoc.getArray('notes');
     const yFileMeta   = ydoc.getMap('files');
     const yChangeLogs = ydoc.getArray('changelog');
 
@@ -190,6 +215,19 @@ export default function Room() {
     const updatePeers = ({ added = [], removed = [] } = {}) => {
       const states = [...provider.awareness.getStates().entries()];
       setPeers(states.filter(([, s]) => s.user).map(([, s]) => s.user));
+      setLineActivity(
+        states
+          .filter(([, s]) => s.user && s.cursor?.file && s.cursor?.line)
+          .map(([cid, s]) => ({
+            clientId: cid,
+            isSelf: cid === provider.awareness.clientID,
+            id: s.user.id,
+            name: s.user.name,
+            color: s.user.color,
+            file: s.cursor.file,
+            line: s.cursor.line,
+          }))
+      );
       states.forEach(([cid, s]) => { if (s.user) peersCache.set(cid, s.user.name); });
 
       if (synced) {
@@ -220,7 +258,7 @@ export default function Room() {
     updateCommentCount();
     yComments.observe(updateCommentCount);
 
-    setSetup({ provider, ydoc, yChat, yMeta, yComments, yFileMeta, yChangeLogs, pushLog });
+    setSetup({ provider, ydoc, yChat, yMeta, yComments, yNotes, yFileMeta, yChangeLogs, pushLog });
 
     return () => {
       yFileMeta.unobserve(updateFilesMap);
@@ -395,9 +433,32 @@ export default function Room() {
     }
   }, [setup, openFileTab, openFilesFromDisk]);
 
+  const saveAndSync = useCallback(() => {
+    if (!setup || !activeFile || !editorActionsRef.current) return;
+    const ok = editorActionsRef.current.saveAndSync();
+    if (ok) {
+      setDirty(false);
+      setRemoteConflict(false);
+      setJustSaved(true);
+      setTimeout(() => setJustSaved(false), 1800);
+      setup.pushLog?.({ type: 'edit', file: activeFile, details: { saved: true } });
+    }
+  }, [setup, activeFile]);
+
+  const handleApplyRemote = useCallback(() => {
+    editorActionsRef.current?.applyRemoteCode();
+    setRemoteConflict(false);
+    setDirty(false);
+  }, []);
+
+  const handleRemoteUpdate = useCallback(() => {
+    setSyncNotice('Updated from teammate save');
+    setTimeout(() => setSyncNotice(''), 2500);
+  }, []);
+
   const saveCurrentFile = useCallback(() => {
     if (!setup || !activeFile) return;
-    const content = setup.ydoc.getText(`file/${activeFile}`).toString();
+    const content = editorRef.current?.getValue() ?? setup.ydoc.getText(`file/${activeFile}`).toString();
     const blob = new Blob([content], { type: 'text/plain' });
     const url  = URL.createObjectURL(blob);
     const a    = Object.assign(document.createElement('a'), {
@@ -433,11 +494,12 @@ export default function Room() {
   // ── Run code ───────────────────────────────────────────────────────────────
   const runCode = useCallback(async () => {
     if (!setup || !currentYText || running) return;
+    const codeToRun = editorRef.current?.getValue() ?? currentYText.toString();
     setRunning(true);
     setPanelOpen(true);
     setOutput({ status: 'Running…', stdout: '', stderr: '' });
     try {
-      const { data } = await api.post('/execute', { code: currentYText.toString(), language });
+      const { data } = await api.post('/execute', { code: codeToRun, language });
       setOutput(data);
       setup.pushLog?.({ type: 'code_run', file: activeFile, details: { language, status: data.status || 'OK' } });
     } catch (err) {
@@ -467,12 +529,12 @@ export default function Room() {
       if (!(e.ctrlKey || e.metaKey)) return;
       if (e.key === 'n')                 { e.preventDefault(); setModal({ type: 'new', defaultValue: '', onConfirm: createFile }); }
       if (e.key === 'o' && !e.shiftKey) { e.preventDefault(); openFilesFromDisk(); }
-      if (e.key === 's' && !e.shiftKey) { e.preventDefault(); saveCurrentFile(); }
+      if (e.key === 's' && !e.shiftKey) { e.preventDefault(); saveAndSync(); }
       if (e.key === 'w')                 { e.preventDefault(); if (activeFile) closeTab(activeFile); }
     };
     document.addEventListener('keydown', handler);
     return () => document.removeEventListener('keydown', handler);
-  }, [createFile, openFilesFromDisk, saveCurrentFile, activeFile, closeTab]);
+  }, [createFile, openFilesFromDisk, saveAndSync, activeFile, closeTab]);
 
   // ── Panel / activity bar ───────────────────────────────────────────────────
   const handleActivitySelect = useCallback((panel) => {
@@ -503,8 +565,9 @@ export default function Room() {
         { label: 'Open File(s)…',   shortcut: 'Ctrl+O', action: openFilesFromDisk },
         { label: 'Open Folder…',                        action: openFolderFromDisk },
         { type: 'sep' },
-        { label: 'Save',            shortcut: 'Ctrl+S',       action: saveCurrentFile, disabled: !activeFile },
-        { label: 'Save All',        shortcut: 'Ctrl+Shift+S', action: saveAllFiles,    disabled: filesMap.size === 0 },
+        { label: 'Save & Sync',     shortcut: 'Ctrl+S',       action: saveAndSync,     disabled: !activeFile },
+        { label: 'Download File',                               action: saveCurrentFile, disabled: !activeFile },
+        { label: 'Download All',    shortcut: 'Ctrl+Shift+S', action: saveAllFiles,    disabled: filesMap.size === 0 },
         { type: 'sep' },
         { label: 'Rename File…', action: () => activeFile && setModal({ type: 'rename', defaultValue: activeFile, onConfirm: (n) => renameFile(activeFile, n) }), disabled: !activeFile },
         { label: 'Delete File',  action: () => activeFile && deleteFile(activeFile), disabled: !activeFile || filesMap.size <= 1 },
@@ -639,10 +702,32 @@ export default function Room() {
     },
   ];
 
+  const fileLineUsers = useMemo(
+    () => lineActivity.filter((u) => u.file === activeFile),
+    [lineActivity, activeFile]
+  );
+
+  const usersOnMyLine = useMemo(
+    () => fileLineUsers.filter((u) => u.line === cursorPos.line),
+    [fileLineUsers, cursorPos.line]
+  );
+
+  const sameLineConflict = usersOnMyLine.length >= 2;
+  const otherFileUsers = useMemo(() => fileLineUsers.filter((u) => !u.isSelf), [fileLineUsers]);
+  const busyLines = useMemo(
+    () => [...new Set(otherFileUsers.map((u) => u.line))].sort((a, b) => a - b),
+    [otherFileUsers]
+  );
+
   return (
     <div className="vsc-root">
       {lobbyStatus !== 'approved' ? (
-        <LobbyOverlay status={lobbyStatus} roomName={room?.name} onRetry={retryLobby} />
+        <LobbyOverlay
+          status={lobbyStatus}
+          roomName={room?.name}
+          onRetry={retryLobby}
+          onBack={() => navigate('/')}
+        />
       ) : (
         <>
           <TitleBar menus={menus} peers={peers} user={user} roomName={room?.name} />
@@ -673,6 +758,7 @@ export default function Room() {
                 }}
                 filesMap={filesMap}
                 activeFile={activeFile}
+                getActiveCode={() => editorRef.current?.getValue() ?? currentYText?.toString() ?? ''}
                 onFileClick={openFileTab}
                 onNewFile={() => setModal({ type: 'new', defaultValue: '', onConfirm: createFile })}
                 onRenameFile={(f) => setModal({ type: 'rename', defaultValue: f, onConfirm: (n) => renameFile(f, n) })}
@@ -691,21 +777,85 @@ export default function Room() {
                 running={running}
                 onShare={copyLink}
                 copied={copied}
+                onSave={saveAndSync}
+                dirty={dirty}
+                justSaved={justSaved}
+                notesOpen={notesOpen}
+                onToggleNotes={() => setNotesOpen((o) => !o)}
               />
 
-              <div className="vsc-editor-content">
-                {setup && currentYText && activeFile && (
-                  <Editor
-                    key={activeFile}
-                    yText={currentYText}
-                    awareness={setup.provider.awareness}
-                    language={language}
-                    onCursorPositionChange={setCursorPos}
-                    onEditorReady={handleEditorReady}
-                    yComments={setup.yComments}
+              {sameLineConflict && (
+                <div className="same-line-alert" role="alert">
+                  <span>
+                    ⚠ ALERT: {usersOnMyLine.length} users ({usersOnMyLine.map((u) => u.name).join(', ')}) are working on Line {cursorPos.line} at the same time!
+                  </span>
+                </div>
+              )}
+
+              {remoteConflict && (
+                <div className="remote-sync-banner">
+                  <span>Teammate saved new updates to {activeFile}.</span>
+                  <div className="remote-sync-actions">
+                    <button className="btn-primary" onClick={handleApplyRemote}>Load Saved Code</button>
+                    <button className="btn-ghost" onClick={() => setRemoteConflict(false)}>Keep My Draft</button>
+                  </div>
+                </div>
+              )}
+
+              {syncNotice && !remoteConflict && (
+                <div className="sync-notice-banner">{syncNotice}</div>
+              )}
+
+              <div className="vsc-editor-workspace">
+                <div className="vsc-editor-content">
+                  {setup && currentYText && activeFile && (
+                    <Editor
+                      key={activeFile}
+                      yText={currentYText}
+                      awareness={setup.provider.awareness}
+                      activeFile={activeFile}
+                      language={language}
+                      onCursorPositionChange={setCursorPos}
+                      onEditorReady={handleEditorReady}
+                      yComments={setup.yComments}
+                      onGutterClick={(line) => setCommentLine(line)}
+                      onDirtyChange={setDirty}
+                      onRemoteUpdate={handleRemoteUpdate}
+                      onRemoteConflict={() => setRemoteConflict(true)}
+                      onRegisterActions={handleRegisterActions}
+                    />
+                  )}
+                </div>
+
+                {notesOpen && setup && (
+                  <NotesPanel
+                    yNotes={setup.yNotes}
+                    peers={peers}
                     currentUser={user}
-                    onGutterClick={(line) => setCommentLine(line)}
+                    onClose={() => setNotesOpen(false)}
                   />
+                )}
+              </div>
+
+              <div className="line-activity-bar">
+                <div className="line-activity-users">
+                  {otherFileUsers.length === 0 ? (
+                    <span className="line-activity-idle">
+                      Line {cursorPos.line}: {user?.username || 'You'} working
+                    </span>
+                  ) : (
+                    otherFileUsers.map((u) => (
+                      <span key={u.clientId} className="line-activity-chip">
+                        <span className="line-activity-dot" style={{ background: u.color || '#7c3aed' }} />
+                        Line {u.line}: {u.name} is working
+                      </span>
+                    ))
+                  )}
+                </div>
+                {busyLines.length > 0 && (
+                  <div className="line-activity-busy">
+                    Lines {busyLines.join(', ')} — {busyLines.length === 1 ? "This line is busy, don't use now" : "These lines are busy, don't use now"}
+                  </div>
                 )}
               </div>
 

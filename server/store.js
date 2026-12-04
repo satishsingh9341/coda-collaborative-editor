@@ -22,13 +22,13 @@ const _rooms = new Map();        // id  -> room
 
 const mem = {
   users: {
-    async create({ username, email, password }) {
+    async create({ id: fixedId, username, email, password }) {
       const lc = email.toLowerCase().trim();
       if (_byEmail.has(lc)) throw Object.assign(new Error(), { code: 11000, keyValue: { email } });
       if ([..._users.values()].some(u => u.username === username.trim())) {
         throw Object.assign(new Error(), { code: 11000, keyValue: { username } });
       }
-      const id = crypto.randomBytes(12).toString('hex');
+      const id = fixedId || crypto.randomBytes(12).toString('hex');
       const user = {
         _id: id,
         username: username.trim(),
@@ -48,8 +48,8 @@ const mem = {
   },
 
   rooms: {
-    create({ name, language = 'javascript', isPublic = false, createdBy, creatorInfo }) {
-      const id = crypto.randomBytes(5).toString('hex');
+    create({ id: fixedId, name, language = 'javascript', isPublic = false, createdBy, creatorInfo }) {
+      const id = fixedId || crypto.randomBytes(5).toString('hex');
       const room = {
         _id: id, name: name.trim(), language, isPublic,
         createdBy, creatorInfo, createdAt: new Date(),
@@ -146,5 +146,41 @@ const store = {
     },
   },
 };
+
+// Pre-seed demo accounts and sample rooms for in-memory mode (easy for demo/presentation)
+(async function seedDemoData() {
+  try {
+    const host = await mem.users.create({
+      id: 'demo-host-1',
+      username: 'Ankit (Host)',
+      email: 'student1@coda.dev',
+      password: 'password123',
+    });
+    await mem.users.create({
+      id: 'demo-guest-2',
+      username: 'Partner (Guest)',
+      email: 'student2@coda.dev',
+      password: 'password123',
+    });
+    mem.rooms.create({
+      id: 'js-practice',
+      name: 'JavaScript Practice Room',
+      language: 'javascript',
+      isPublic: false,
+      createdBy: host._id,
+      creatorInfo: { username: host.username, color: host.color },
+    });
+    mem.rooms.create({
+      id: 'py-demo',
+      name: 'Python Demo Room',
+      language: 'python',
+      isPublic: false,
+      createdBy: host._id,
+      creatorInfo: { username: host.username, color: host.color },
+    });
+  } catch (err) {
+    console.warn('[store] Demo seed skipped:', err.message);
+  }
+})();
 
 module.exports = { store, setMongoConnected, isMongoConnected };

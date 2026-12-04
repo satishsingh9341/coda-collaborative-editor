@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import MonacoEditor from '@monaco-editor/react';
-import { MonacoBinding } from 'y-monaco';
 
 const defineTheme = (monaco) => {
   monaco.editor.defineTheme('coda', {
@@ -17,30 +16,30 @@ const defineTheme = (monaco) => {
       { token: 'delimiter', foreground: '5a5a78' },
     ],
     colors: {
-      'editor.background':                  '#0d0d12',
-      'editor.foreground':                  '#d0d0e8',
-      'editor.lineHighlightBackground':     '#18181f',
-      'editor.selectionBackground':         '#7c3aed35',
-      'editor.inactiveSelectionBackground': '#7c3aed18',
-      'editorCursor.foreground':            '#a78bfa',
-      'editorLineNumber.foreground':        '#30304a',
-      'editorLineNumber.activeForeground':  '#60608a',
-      'editorWhitespace.foreground':        '#1e1e2c',
-      'editorIndentGuide.background1':      '#1e1e2c',
-      'editorIndentGuide.activeBackground1':'#36364a',
-      'editorBracketMatch.background':      '#7c3aed25',
-      'editorBracketMatch.border':          '#7c3aed80',
-      'editorWidget.background':            '#12121a',
-      'editorWidget.border':               '#28283c',
-      'editorSuggestWidget.background':     '#12121a',
-      'editorSuggestWidget.border':         '#28283c',
+      'editor.background':                    '#0d0d12',
+      'editor.foreground':                    '#d0d0e8',
+      'editor.lineHighlightBackground':       '#18181f',
+      'editor.selectionBackground':           '#7c3aed35',
+      'editor.inactiveSelectionBackground':   '#7c3aed18',
+      'editorCursor.foreground':              '#a78bfa',
+      'editorLineNumber.foreground':          '#30304a',
+      'editorLineNumber.activeForeground':    '#60608a',
+      'editorWhitespace.foreground':          '#1e1e2c',
+      'editorIndentGuide.background1':        '#1e1e2c',
+      'editorIndentGuide.activeBackground1':  '#36364a',
+      'editorBracketMatch.background':        '#7c3aed25',
+      'editorBracketMatch.border':            '#7c3aed80',
+      'editorWidget.background':              '#12121a',
+      'editorWidget.border':                  '#28283c',
+      'editorSuggestWidget.background':       '#12121a',
+      'editorSuggestWidget.border':           '#28283c',
       'editorSuggestWidget.selectedBackground': '#7c3aed25',
-      'editorHoverWidget.background':       '#12121a',
-      'editorHoverWidget.border':           '#28283c',
-      'scrollbarSlider.background':         '#28283c60',
-      'scrollbarSlider.hoverBackground':    '#36364a80',
-      'scrollbarSlider.activeBackground':   '#7c3aed60',
-      'minimap.background':                 '#0d0d12',
+      'editorHoverWidget.background':         '#12121a',
+      'editorHoverWidget.border':             '#28283c',
+      'scrollbarSlider.background':           '#28283c60',
+      'scrollbarSlider.hoverBackground':      '#36364a80',
+      'scrollbarSlider.activeBackground':     '#7c3aed60',
+      'minimap.background':                   '#0d0d12',
     },
   });
 };
@@ -48,86 +47,135 @@ const defineTheme = (monaco) => {
 export default function Editor({
   yText,
   awareness,
+  activeFile,
   language,
   onCursorPositionChange,
   onEditorReady,
   yComments,
-  currentUser,
   onGutterClick,
+  onDirtyChange,
+  onRemoteUpdate,
+  onRemoteConflict,
+  onRegisterActions,
 }) {
-  const editorRef      = useRef(null);
-  const monacoRef      = useRef(null);
-  const bindingRef     = useRef(null);
-  const cursorStyleRef = useRef(null);
-  const commentDecoRef = useRef([]);
+  const editorRef         = useRef(null);
+  const monacoRef         = useRef(null);
+  const isDirtyRef        = useRef(false);
+  const applyingRemoteRef = useRef(false);
+  const commentDecoRef    = useRef([]);
+  const peerLineDecoRef   = useRef([]);
 
-  // ── Inject per-user cursor CSS whenever awareness changes ──────────────────
+  const applyModelValue = (val) => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const model = editor.getModel();
+    if (!model || model.getValue() === val) return;
+    const pos = editor.getPosition();
+    applyingRemoteRef.current = true;
+    model.setValue(val);
+    if (pos) editor.setPosition(pos);
+    applyingRemoteRef.current = false;
+  };
+
+  // Expose Save & Apply actions to parent Room.jsx
+  useEffect(() => {
+    onRegisterActions?.({
+      saveAndSync: () => {
+        if (!editorRef.current || !yText) return false;
+        const val = editorRef.current.getValue();
+        const doc = yText.doc;
+        const write = () => {
+          yText.delete(0, yText.length);
+          yText.insert(0, val);
+        };
+        if (doc) doc.transact(write, 'manual-save');
+        else write();
+        isDirtyRef.current = false;
+        onDirtyChange?.(false);
+        return true;
+      },
+      applyRemoteCode: () => {
+        if (!yText) return;
+        applyModelValue(yText.toString());
+        isDirtyRef.current = false;
+        onDirtyChange?.(false);
+      },
+    });
+  }, [yText, onDirtyChange, onRegisterActions]);
+
+  // Listen for remote saves on yText (only updates when someone saves!)
+  useEffect(() => {
+    if (!yText) return;
+
+    const handleYText = (event) => {
+      if (event.transaction?.local && event.transaction?.origin === 'manual-save') return;
+      const remoteVal = yText.toString();
+      const editor = editorRef.current;
+      if (!editor) return;
+
+      if (editor.getValue() === remoteVal) {
+        isDirtyRef.current = false;
+        onDirtyChange?.(false);
+        return;
+      }
+
+      if (!isDirtyRef.current) {
+        applyModelValue(remoteVal);
+        onRemoteUpdate?.();
+      } else {
+        onRemoteConflict?.(remoteVal);
+      }
+    };
+
+    yText.observe(handleYText);
+    return () => yText.unobserve(handleYText);
+  }, [yText, onDirtyChange, onRemoteUpdate, onRemoteConflict]);
+
+  // Peer line indicators in editor gutter/lines via live awareness
   useEffect(() => {
     if (!awareness) return;
 
-    if (!cursorStyleRef.current) {
-      const el = document.createElement('style');
-      el.id = 'coda-cursor-styles';
-      document.head.appendChild(el);
-      cursorStyleRef.current = el;
-    }
+    const renderPeerLines = () => {
+      const editor = editorRef.current;
+      const monaco = monacoRef.current;
+      if (!editor || !monaco) return;
 
-    const buildStyles = () => {
-      const rules = [];
+      const decos = [];
       awareness.getStates().forEach((state, clientId) => {
-        if (clientId === awareness.clientID || !state.user) return;
-        const color   = state.user.color || '#888888';
-        const rawName = state.user.name  || 'User';
-        // escape single quotes for CSS content value
-        const name = rawName.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-
-        rules.push(
-          `.yRemoteSelection-${clientId} { background: ${color}28; }`,
-          `.yRemoteSelectionHead-${clientId} {
-            border-left: 2px solid ${color};
-            border-top: 2px solid ${color};
-            height: 100%; box-sizing: border-box; position: relative;
-          }`,
-          `.yRemoteSelectionHead-${clientId}::after {
-            content: '${name}';
-            position: absolute;
-            top: -1.45em; left: -2px;
-            background: ${color};
-            color: #fff;
-            font-size: 11px; font-weight: 600;
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            padding: 1px 5px;
-            border-radius: 3px 3px 3px 0;
-            white-space: nowrap;
-            pointer-events: none;
-            line-height: 1.4;
-            letter-spacing: 0.01em;
-          }`,
-        );
+        if (clientId === awareness.clientID) return;
+        const c = state.cursor;
+        const u = state.user;
+        if (!c || !u || c.file !== activeFile || !c.line) return;
+        decos.push({
+          range: new monaco.Range(c.line, 1, c.line, 1),
+          options: {
+            isWholeLine: true,
+            className: 'peer-active-line',
+            linesDecorationsClassName: 'peer-line-bar',
+            hoverMessage: { value: `**${u.name}** is working on Line ${c.line}` },
+          },
+        });
       });
-      cursorStyleRef.current.textContent = rules.join('\n');
+
+      peerLineDecoRef.current = editor.deltaDecorations(peerLineDecoRef.current, decos);
     };
 
-    buildStyles();
-    awareness.on('change', buildStyles);
-    return () => {
-      awareness.off('change', buildStyles);
-      cursorStyleRef.current?.remove();
-      cursorStyleRef.current = null;
-    };
-  }, [awareness]);
+    renderPeerLines();
+    awareness.on('change', renderPeerLines);
+    return () => awareness.off('change', renderPeerLines);
+  }, [awareness, activeFile]);
 
-  // ── Comment gutter decorations ─────────────────────────────────────────────
+  // Comment gutter decorations
   useEffect(() => {
     if (!yComments || !editorRef.current || !monacoRef.current) return;
 
     const render = () => {
-      const editor  = editorRef.current;
-      const monaco  = monacoRef.current;
+      const editor = editorRef.current;
+      const monaco = monacoRef.current;
       if (!editor || !monaco) return;
 
       const comments = yComments.toArray();
-      const byLine   = new Map();
+      const byLine = new Map();
       comments.filter((c) => !c.resolved).forEach((c) => {
         byLine.set(c.line, (byLine.get(c.line) || []).concat(c));
       });
@@ -144,10 +192,7 @@ export default function Editor({
         });
       });
 
-      commentDecoRef.current = editor.deltaDecorations(
-        commentDecoRef.current,
-        decorations,
-      );
+      commentDecoRef.current = editor.deltaDecorations(commentDecoRef.current, decorations);
     };
 
     render();
@@ -156,27 +201,39 @@ export default function Editor({
   }, [yComments]);
 
   const handleMount = (editor, monaco) => {
-    editorRef.current  = editor;
-    monacoRef.current  = monaco;
+    editorRef.current = editor;
+    monacoRef.current = monaco;
 
     defineTheme(monaco);
     monaco.editor.setTheme('coda');
 
-    bindingRef.current = new MonacoBinding(
-      yText,
-      editor.getModel(),
-      new Set([editor]),
-      awareness,
-    );
+    // Load initial saved content from yText
+    const initial = yText ? yText.toString() : '';
+    applyingRemoteRef.current = true;
+    editor.getModel()?.setValue(initial);
+    applyingRemoteRef.current = false;
+    isDirtyRef.current = false;
+    onDirtyChange?.(false);
 
-    editor.onDidChangeCursorPosition((e) => {
-      onCursorPositionChange?.({
-        line:   e.position.lineNumber,
-        column: e.position.column,
-      });
+    // Track unsaved edits locally (do NOT auto-sync on every keystroke)
+    editor.onDidChangeModelContent(() => {
+      if (applyingRemoteRef.current) return;
+      const dirty = yText ? editor.getValue() !== yText.toString() : false;
+      isDirtyRef.current = dirty;
+      onDirtyChange?.(dirty);
     });
 
-    // Gutter click → open comment thread for that line
+    // Broadcast live cursor line via awareness
+    const syncCursor = (pos) => {
+      const line = pos.lineNumber;
+      const column = pos.column;
+      onCursorPositionChange?.({ line, column });
+      awareness?.setLocalStateField('cursor', { file: activeFile, line, column });
+    };
+
+    syncCursor(editor.getPosition() || { lineNumber: 1, column: 1 });
+    editor.onDidChangeCursorPosition((e) => syncCursor(e.position));
+
     editor.onMouseDown((e) => {
       const T = monaco.editor.MouseTargetType;
       if (
@@ -197,8 +254,6 @@ export default function Editor({
     const model = editorRef.current.getModel();
     if (model) monacoRef.current.editor.setModelLanguage(model, language);
   }, [language]);
-
-  useEffect(() => () => bindingRef.current?.destroy(), []);
 
   return (
     <MonacoEditor

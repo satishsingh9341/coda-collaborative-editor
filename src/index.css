@@ -180,8 +180,15 @@ a:hover { text-decoration: underline; }
   background-clip: text;
   letter-spacing: 0.05em;
   font-family: 'JetBrains Mono', monospace;
-  margin-bottom: 1.4rem;
+  margin-bottom: 0.35rem;
   text-align: center;
+}
+
+.auth-subtitle {
+  font-size: 0.78rem;
+  color: var(--fg2);
+  text-align: center;
+  margin-bottom: 1.25rem;
 }
 
 .auth-title {
@@ -192,6 +199,33 @@ a:hover { text-decoration: underline; }
 }
 
 .auth-form { display: flex; flex-direction: column; gap: 0.8rem; }
+
+.demo-login-box {
+  margin-top: 1rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--b1);
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.demo-login-label {
+  font-size: 0.72rem;
+  color: var(--fg2);
+  text-align: center;
+}
+
+.demo-login-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.demo-btn {
+  flex: 1;
+  justify-content: center;
+  font-size: 0.78rem;
+  padding: 0.4rem 0.6rem;
+}
 
 .auth-footer {
   margin-top: 1.25rem;
@@ -1712,3 +1746,312 @@ button.status-item:hover { background: var(--s3); color: var(--fg); }
   transition: color 0.1s, background 0.1s;
 }
 .explorer-folder-btn:hover { color: var(--fg); background: var(--s3); }
+
+/* ─── Save button, Notes toggle, Workspace, Alerts, Line Activity & AI Chat ─── */
+.save-tab-btn {
+  border: 1px solid var(--b2);
+  color: var(--fg2);
+}
+.save-tab-btn.dirty {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.12);
+}
+.save-tab-btn.saved {
+  color: var(--green);
+  border-color: rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.12);
+}
+
+.notes-toggle-btn {
+  border: 1px solid var(--b2);
+}
+.notes-toggle-btn.active {
+  color: #c4b5fd;
+  border-color: rgba(124, 58, 237, 0.45);
+  background: rgba(124, 58, 237, 0.14);
+}
+
+.vsc-editor-workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+}
+
+.same-line-alert {
+  background: rgba(220, 38, 38, 0.22);
+  border-bottom: 1px solid rgba(248, 113, 113, 0.6);
+  color: #fecaca;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.42rem 0.85rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+
+.remote-sync-banner {
+  background: rgba(124, 58, 237, 0.16);
+  border-bottom: 1px solid rgba(167, 139, 250, 0.4);
+  color: #ede9fe;
+  font-size: 0.76rem;
+  padding: 0.35rem 0.8rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-shrink: 0;
+}
+.remote-sync-actions { display: flex; gap: 0.4rem; }
+.remote-sync-actions .btn-primary,
+.remote-sync-actions .btn-ghost {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.72rem;
+}
+
+.sync-notice-banner {
+  background: rgba(16, 185, 129, 0.14);
+  border-bottom: 1px solid rgba(16, 185, 129, 0.3);
+  color: #6ee7b7;
+  font-size: 0.74rem;
+  padding: 0.25rem 0.8rem;
+  flex-shrink: 0;
+}
+
+/* ─── Right-side Notes panel ─────────────────────────────────────────────────── */
+.notes-panel {
+  width: 268px;
+  flex-shrink: 0;
+  background: var(--s1);
+  border-left: 1px solid var(--b1);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.notes-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--b1);
+}
+.notes-title {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--fg2);
+}
+.notes-close-btn {
+  color: var(--fg3);
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0 4px;
+  border-radius: 3px;
+}
+.notes-close-btn:hover { color: var(--fg); background: var(--s3); }
+
+.notes-form {
+  padding: 0.65rem;
+  border-bottom: 1px solid var(--b1);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+.notes-input {
+  width: 100%;
+  resize: vertical;
+  background: var(--s3);
+  border: 1px solid var(--b2);
+  border-radius: var(--radius-sm);
+  color: var(--fg);
+  padding: 0.45rem 0.55rem;
+  font-size: 0.76rem;
+  outline: none;
+  font-family: inherit;
+}
+.notes-input:focus { border-color: var(--accent); }
+.notes-add-btn { padding: 0.35rem 0.6rem; font-size: 0.75rem; }
+
+.notes-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+.notes-empty {
+  font-size: 0.74rem;
+  color: var(--fg3);
+  text-align: center;
+  padding: 1.2rem 0.5rem;
+  line-height: 1.45;
+}
+.note-card {
+  background: var(--s2);
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-sm);
+  padding: 0.55rem 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.note-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+.note-author-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.note-author-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.note-author-name {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--white);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.note-status-badge {
+  font-size: 0.64rem;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.note-status-badge.online {
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.14);
+}
+.note-status-badge.offline {
+  color: var(--fg3);
+  background: rgba(255, 255, 255, 0.06);
+}
+.note-card-body {
+  font-size: 0.76rem;
+  color: var(--fg);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.note-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.65rem;
+  color: var(--fg3);
+}
+.note-delete-btn {
+  font-size: 0.65rem;
+  color: #f87171;
+}
+.note-delete-btn:hover { text-decoration: underline; }
+
+/* ─── Bottom Line Activity Bar ───────────────────────────────────────────────── */
+.line-activity-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.28rem 0.75rem;
+  background: var(--s2);
+  border-top: 1px solid var(--b1);
+  font-size: 0.72rem;
+  flex-shrink: 0;
+}
+.line-activity-users {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.line-activity-idle { color: var(--fg2); }
+.line-activity-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--fg);
+  background: var(--s3);
+  border: 1px solid var(--b2);
+  border-radius: 999px;
+  padding: 1px 8px;
+}
+.line-activity-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+}
+.line-activity-busy {
+  color: #fbbf24;
+  font-weight: 600;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 4px;
+  padding: 1px 8px;
+}
+
+/* ─── Peer active line in Monaco ─────────────────────────────────────────────── */
+.peer-active-line {
+  background: rgba(251, 191, 36, 0.08);
+}
+.peer-line-bar {
+  border-left: 3px solid #fbbf24;
+}
+
+/* ─── Chat Ask AI mode ───────────────────────────────────────────────────────── */
+.chat-mode-bar {
+  display: flex;
+  gap: 4px;
+  padding: 0.45rem 0.55rem;
+  border-bottom: 1px solid var(--b1);
+}
+.chat-mode-btn {
+  flex: 1;
+  padding: 0.28rem 0.4rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--fg2);
+  background: var(--s2);
+  border: 1px solid var(--b1);
+  border-radius: var(--radius-sm);
+}
+.chat-mode-btn.active {
+  color: var(--white);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.chat-mode-btn.ai.active {
+  color: #06131a;
+  background: #22d3ee;
+  border-color: #22d3ee;
+}
+.chat-ai-btn {
+  padding: 0 0.55rem;
+  height: 28px;
+  border-radius: var(--radius-sm);
+  font-size: 0.7rem;
+  font-weight: 700;
+  background: rgba(34, 211, 238, 0.16);
+  color: #22d3ee;
+  border: 1px solid rgba(34, 211, 238, 0.35);
+}
+.chat-ai-btn:hover:not(:disabled) { background: rgba(34, 211, 238, 0.28); }
+.chat-ai-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.chat-bubble.ai-bubble {
+  background: rgba(34, 211, 238, 0.1);
+  border: 1px solid rgba(34, 211, 238, 0.28);
+  white-space: pre-wrap;
+}

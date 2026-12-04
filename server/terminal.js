@@ -27,27 +27,7 @@ module.exports = function handleTerminal(ws, req) {
     if (ws.readyState === 1) ws.send(JSON.stringify({ type, data }));
   };
 
-  if (pty) {
-    const term = pty.spawn(SHELL, [], {
-      name: 'xterm-256color',
-      cols: 80, rows: 24,
-      cwd: process.env.HOME || process.cwd(),
-      env: process.env,
-    });
-
-    term.onData((data) => send('data', data));
-    term.onExit(() => { send('exit', null); try { ws.close(); } catch {} });
-
-    ws.on('message', (raw) => {
-      try {
-        const { type, data } = JSON.parse(raw.toString());
-        if (type === 'input')  term.write(data);
-        if (type === 'resize') term.resize(Math.max(2, data.cols), Math.max(2, data.rows));
-      } catch {}
-    });
-
-    ws.on('close', () => { try { term.kill(); } catch {} });
-  } else {
+  const startFallbackShell = () => {
     // Fallback: line-buffered shell via spawn
     const { spawn } = require('child_process');
     const proc = spawn(SHELL, process.platform === 'win32' ? [] : ['-i'], {
@@ -70,5 +50,34 @@ module.exports = function handleTerminal(ws, req) {
     });
 
     ws.on('close', () => { try { proc.kill(); } catch {} });
+  };
+
+  if (pty) {
+    try {
+      const term = pty.spawn(SHELL, [], {
+        name: 'xterm-256color',
+        cols: 80, rows: 24,
+        cwd: process.env.HOME || process.cwd(),
+        env: process.env,
+      });
+
+      term.onData((data) => send('data', data));
+      term.onExit(() => { send('exit', null); try { ws.close(); } catch {} });
+
+      ws.on('message', (raw) => {
+        try {
+          const { type, data } = JSON.parse(raw.toString());
+          if (type === 'input')  term.write(data);
+          if (type === 'resize') term.resize(Math.max(2, data.cols), Math.max(2, data.rows));
+        } catch {}
+      });
+
+      ws.on('close', () => { try { term.kill(); } catch {} });
+    } catch (err) {
+      console.warn('[terminal] pty.spawn failed, falling back to spawn:', err.message);
+      startFallbackShell();
+    }
+  } else {
+    startFallbackShell();
   }
 };
