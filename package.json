@@ -4,12 +4,13 @@
   "version": "1.0.0",
   "description": "Coda — Real-Time Collaborative Code Editor",
   "author": "Ankit",
-  "main": "electron/main.js",
+  "main": "server/index.js",
   "scripts": {
     "dev": "concurrently -n CLIENT,SERVER -c cyan,green \"vite\" \"node --watch-path=server server/index.js\"",
+    "start": "node server/index.js",
     "build": "vite build",
     "preview": "vite preview",
-    "electron": "electron .",
+    "electron": "electron electron/main.js",
     "build:exe": "npm run build && electron-builder --win portable"
   },
   "dependencies": {
@@ -46,6 +47,9 @@
     "appId": "com.coda.editor",
     "productName": "Coda",
     "npmRebuild": false,
+    "extraMetadata": {
+      "main": "electron/main.js"
+    },
     "directories": {
       "output": "release"
     },

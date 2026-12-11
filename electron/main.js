@@ -1,6 +1,12 @@
+const path = require('path');
+
+// If started with plain `node electron/main.js` (e.g. on Render), run the web server instead
+if (!process.versions.electron) {
+  process.env.NODE_ENV = process.env.NODE_ENV || 'production';
+  require(path.join(__dirname, '..', 'server', 'index.js'));
+} else {
 const { app, BrowserWindow, shell } = require('electron');
 const net = require('net');
-const path = require('path');
 
 let mainWindow = null;
 
@@ -81,3 +87,4 @@ app.whenReady().then(createWindow);
 app.on('window-all-closed', () => {
   app.quit();
 });
+}

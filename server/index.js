@@ -23,9 +23,9 @@ const { connectMongoOnce } = require('./app');
 const handleTerminal = require('./terminal');
 const handleLobby    = require('./lobby');
 
-// Serve built frontend in production (when dist/ exists)
+// Serve built frontend in production or on Render (when dist/ exists)
 const distDir = path.join(__dirname, '..', 'dist');
-if (process.env.NODE_ENV === 'production' && fs.existsSync(distDir)) {
+if ((process.env.NODE_ENV === 'production' || process.env.RENDER) && fs.existsSync(distDir)) {
   app.use(express.static(distDir));
   app.get('*', (req, res, next) => {
     if (req.path.startsWith('/api') || req.path.startsWith('/ws') || req.path.startsWith('/lobby') || req.path.startsWith('/terminal')) {
