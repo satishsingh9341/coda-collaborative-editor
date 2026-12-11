@@ -125,6 +125,7 @@ const store = {
   users: {
     async create(data) {
       if (!mongoConnected) {
+        await ensureSeeded();
         const u = await mem.users.create(data);
         return mem.users.toPublic(u);
       }
@@ -132,15 +133,16 @@ const store = {
       return u.toJSON();
     },
     async findByEmail(email) {
-      if (!mongoConnected) return mem.users.findByEmail(email);
+      if (!mongoConnected) { await ensureSeeded(); return mem.users.findByEmail(email); }
       return getModels().User.findOne({ email: email.toLowerCase().trim() });
     },
     async findById(id) {
-      if (!mongoConnected) return mem.users.findById(id);
+      if (!mongoConnected) { await ensureSeeded(); return mem.users.findById(id); }
       return getModels().User.findById(id);
     },
     async setLastRoom(userId, roomId) {
       if (!mongoConnected) {
+        await ensureSeeded();
         const u = mem.users.setLastRoom(userId, roomId);
         return u ? mem.users.toPublic(u) : null;
       }
@@ -152,7 +154,7 @@ const store = {
       return u ? u.toJSON() : null;
     },
     async comparePassword(user, pwd) {
-      if (!mongoConnected) return mem.users.comparePassword(user, pwd);
+      if (!mongoConnected) { await ensureSeeded(); return mem.users.comparePassword(user, pwd); }
       return user.comparePassword(pwd);
     },
     toPublic(user) {
@@ -163,7 +165,7 @@ const store = {
 
   rooms: {
     async create(data) {
-      if (!mongoConnected) return mem.rooms.create(data);
+      if (!mongoConnected) { await ensureSeeded(); return mem.rooms.create(data); }
       const r = await getModels().Room.create({
         ...data,
         teamId: (data.teamId && String(data.teamId).trim()) || genTeamId(),
@@ -174,21 +176,21 @@ const store = {
       return r.toJSON();
     },
     async findByUser(userId) {
-      if (!mongoConnected) return mem.rooms.findByUser(userId);
+      if (!mongoConnected) { await ensureSeeded(); return mem.rooms.findByUser(userId); }
       return getModels().Room.find({ $or: [{ createdBy: userId }, { members: userId }] })
         .populate('createdBy', 'username color')
         .sort({ createdAt: -1 });
     },
     async findById(id) {
-      if (!mongoConnected) return mem.rooms.findById(id);
+      if (!mongoConnected) { await ensureSeeded(); return mem.rooms.findById(id); }
       return getModels().Room.findById(id).populate('createdBy', 'username color');
     },
     async findByTeamId(teamId) {
-      if (!mongoConnected) return mem.rooms.findByTeamId(teamId);
+      if (!mongoConnected) { await ensureSeeded(); return mem.rooms.findByTeamId(teamId); }
       return getModels().Room.findOne({ teamId: String(teamId).trim() }).populate('createdBy', 'username color');
     },
     async addMember(roomId, userId) {
-      if (!mongoConnected) return mem.rooms.addMember(roomId, userId);
+      if (!mongoConnected) { await ensureSeeded(); return mem.rooms.addMember(roomId, userId); }
       return getModels().Room.findByIdAndUpdate(
         roomId,
         { $addToSet: { members: userId } },
@@ -196,20 +198,20 @@ const store = {
       ).populate('createdBy', 'username color');
     },
     async update(id, userId, patch) {
-      if (!mongoConnected) return mem.rooms.update(id, userId, patch);
+      if (!mongoConnected) { await ensureSeeded(); return mem.rooms.update(id, userId, patch); }
       return getModels().Room.findOneAndUpdate(
         { _id: id, createdBy: userId }, patch, { new: true }
       ).populate('createdBy', 'username color');
     },
     async delete(id, userId) {
-      if (!mongoConnected) return mem.rooms.delete(id, userId);
+      if (!mongoConnected) { await ensureSeeded(); return mem.rooms.delete(id, userId); }
       return getModels().Room.findOneAndDelete({ _id: id, createdBy: userId });
     },
   },
 };
 
 // Pre-seed demo accounts and sample rooms for in-memory mode (easy for demo/presentation)
-(async function seedDemoData() {
+const seedPromise = (async function seedDemoData() {
   try {
     const host = await mem.users.create({
       id: 'demo-host-1',
@@ -248,4 +250,6 @@ const store = {
   }
 })();
 
-module.exports = { store, setMongoConnected, isMongoConnected };
+const ensureSeeded = () => seedPromise;
+
+module.exports = { store, setMongoConnected, isMongoConnected, ensureSeeded };

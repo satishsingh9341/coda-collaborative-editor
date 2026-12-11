@@ -16,23 +16,12 @@ const path = require('path');
 const fs = require('fs');
 const express = require('express');
 const WebSocket = require('ws');
-const cors = require('cors');
-const mongoose = require('mongoose');
 const jwt = require('jsonwebtoken');
 const { setupWSConnection } = require('y-websocket/bin/utils');
-const { setMongoConnected } = require('./store');
+const app = require('./app');
+const { connectMongoOnce } = require('./app');
 const handleTerminal = require('./terminal');
 const handleLobby    = require('./lobby');
-
-const app = express();
-app.use(cors({ origin: true, credentials: true }));
-app.use(express.json());
-
-app.use('/api/auth', require('./routes/auth'));
-app.use('/api/rooms', require('./routes/rooms'));
-app.use('/api/execute', require('./routes/execute'));
-app.use('/api/ai', require('./routes/ai'));
-app.get('/api/health', (_, res) => res.json({ status: 'ok' }));
 
 // Serve built frontend in production (when dist/ exists)
 const distDir = path.join(__dirname, '..', 'dist');
@@ -123,17 +112,7 @@ wss.on('connection', (conn, req) => {
 
 const PORT = process.env.PORT || 3001;
 
-mongoose
-  .connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/coda', {
-    serverSelectionTimeoutMS: 2000,
-  })
-  .then(() => {
-    setMongoConnected(true);
-    console.log('[server] MongoDB connected — using persistent storage');
-  })
-  .catch(() => {
-    console.log('[server] MongoDB unavailable — using in-memory storage (data resets on restart)');
-  });
+connectMongoOnce();
 
 server.listen(PORT, () =>
   console.log(`[server] Listening on http://localhost:${PORT}`)

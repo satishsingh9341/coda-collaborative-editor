@@ -118,7 +118,9 @@ export default function Room() {
   useEffect(() => {
     api.get(`/rooms/${roomId}`)
       .then(({ data }) => setRoom(data))
-      .catch(() => {});
+      .catch((err) => {
+        if (err.response?.status === 404) setLobbyStatus('not_found');
+      });
   }, [roomId]);
 
   // ── Lobby phase ────────────────────────────────────────────────────────────
@@ -158,7 +160,10 @@ export default function Room() {
       } catch {}
     };
 
-    ws.onerror   = () => setLobbyStatus('approved'); // graceful degrade if lobby unreachable
+    ws.onerror   = () => {
+      resolved = true;
+      setLobbyStatus('approved'); // graceful degrade if lobby WS unreachable (e.g. serverless)
+    };
     ws.onclose   = (e) => {
       if (e.code === 4001) navigate('/login');
       else if (!resolved) setLobbyStatus('not_found');
@@ -273,20 +278,30 @@ export default function Room() {
     };
   }, [roomId, user, navigate, lobbyStatus]);
 
-  // ── Seed initial file once connected and files are empty ───────────────────
+  // ── Seed initial file once connected (or fallback if WS unavailable) ───────
   useEffect(() => {
-    if (!connected || !setup || filesMap.size > 0) return;
-    const lang = room?.language || 'javascript';
-    const ext  = getExt(lang);
-    const initialFile = `main.${ext}`;
-    setup.yFileMeta.set(initialFile, { language: lang, created: Date.now() });
+    if (!setup || filesMap.size > 0) return;
+    const seedFile = () => {
+      if (setup.yFileMeta.size > 0) return;
+      const lang = room?.language || 'javascript';
+      const ext  = getExt(lang);
+      const initialFile = `main.${ext}`;
+      setup.yFileMeta.set(initialFile, { language: lang, created: Date.now() });
 
-    const oldText = setup.ydoc.getText('content');
-    if (oldText.length > 0) {
-      const newText = setup.ydoc.getText(`file/${initialFile}`);
-      if (newText.length === 0) newText.insert(0, oldText.toString());
+      const oldText = setup.ydoc.getText('content');
+      if (oldText.length > 0) {
+        const newText = setup.ydoc.getText(`file/${initialFile}`);
+        if (newText.length === 0) newText.insert(0, oldText.toString());
+      }
+      setup.pushLog?.({ type: 'file_created', file: initialFile });
+    };
+
+    if (connected) {
+      seedFile();
+      return;
     }
-    setup.pushLog?.({ type: 'file_created', file: initialFile });
+    const timer = setTimeout(seedFile, 1200);
+    return () => clearTimeout(timer);
   }, [connected, setup, filesMap.size, room]);
 
   // ── Open first available file when filesMap populates ─────────────────────
