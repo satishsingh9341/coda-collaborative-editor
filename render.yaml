@@ -3,10 +3,12 @@ services:
     name: coda-collaborative-editor
     env: node
     plan: free
-    buildCommand: npm install && npm run build
+    buildCommand: ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm install && npm run build
     startCommand: NODE_ENV=production node server/index.js
     envVars:
       - key: NODE_ENV
         value: production
+      - key: ELECTRON_SKIP_BINARY_DOWNLOAD
+        value: "1"
       - key: JWT_SECRET
         generateValue: true
